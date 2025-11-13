@@ -1,0 +1,43 @@
+# ROS 2 Jazzy + RealSense + YOLO (Ultralytics) environment.
+ARG BASE_IMAGE=ros2-jazzy-realsense-rsusb:latest
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIP_BREAK_SYSTEM_PACKAGES=1 \
+    YOLO_MODEL_PATH=/opt/models/yolo_model.onnx \
+    ONNX_VERSION=1.16.1 \
+    ONNXRUNTIME_VERSION=1.18.0 \
+    OPENCV_VERSION=4.10.0.84 \
+    SUPERVISION_VERSION=0.18.0
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      ffmpeg \
+      libglib2.0-0 \
+      libgl1 \
+      python3-yaml \
+      ros-${ROS_DISTRO}-cv-bridge \
+      ros-${ROS_DISTRO}-image-transport \
+      ros-${ROS_DISTRO}-foxglove-msgs \
+      ros-${ROS_DISTRO}-foxglove-bridge \
+      ros-${ROS_DISTRO}-vision-msgs && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m pip install --break-system-packages --no-cache-dir \
+      'numpy<2' \
+      onnx=="${ONNX_VERSION}" \
+      onnxruntime=="${ONNXRUNTIME_VERSION}" \
+      onnxsim \
+      opencv-python-headless=="${OPENCV_VERSION}" \
+      supervision=="${SUPERVISION_VERSION}"
+
+# Cache a default YOLOv5n ONNX model inside the image so detection works offline.
+RUN set -eux; \
+    mkdir -p "$(dirname "${YOLO_MODEL_PATH}")" && \
+    curl -L -o "${YOLO_MODEL_PATH}" \
+      https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5n.onnx && \
+    chmod 0644 "${YOLO_MODEL_PATH}"
+
+# Helpful tip for container users.
+RUN printf '\n# YOLO weights cached at $YOLO_MODEL_PATH. Run `yolo task=detect mode=predict source=/data --device cpu`.\n' \
+    >> /etc/motd

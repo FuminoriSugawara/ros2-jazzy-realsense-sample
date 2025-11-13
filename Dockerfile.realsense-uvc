@@ -1,0 +1,32 @@
+# ROS 2 Jazzy RealSense environment (UVC backend via distro packages).
+ARG BASE_IMAGE=ros2-jazzy-dev:latest
+FROM ${BASE_IMAGE}
+
+ENV PIP_BREAK_SYSTEM_PACKAGES=1
+
+# Add Intel RealSense apt repository for librealsense packages.
+RUN install -m 0755 -d /etc/apt/keyrings && \
+    curl -fsSL https://librealsense.intel.com/Debian/librealsense.pgp \
+      -o /etc/apt/keyrings/librealsense.pgp && \
+    chmod a+r /etc/apt/keyrings/librealsense.pgp && \
+    tee /etc/apt/sources.list.d/librealsense.list >/dev/null <<EOF
+deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/librealsense.pgp] \
+https://librealsense.intel.com/Debian/apt-repo $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") main
+EOF
+
+# Block DKMS package (not needed inside containers) and install librealsense via apt.
+RUN printf 'Package: librealsense2-dkms\nPin: origin librealsense.intel.com\nPin-Priority: -1\n' > /etc/apt/preferences.d/librealsense-dkms.pref
+
+# Install librealsense via apt (UVC backend), plus ROS camera packages.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      librealsense2-utils \
+      librealsense2-dev \
+      ros-${ROS_DISTRO}-realsense2-camera \
+      ros-${ROS_DISTRO}-realsense2-description \
+      ros-${ROS_DISTRO}-image-tools && \
+    rm -rf /var/lib/apt/lists/*
+
+# Provide a hint inside the image on how to access RealSense devices from the host.
+RUN printf '\n# To access RealSense devices (UVC), run containers with --device-cgroup-rule=\"c 189:* rmw\" -v /dev/bus/usb:/dev/bus/usb.\n' \
+    >> /etc/motd
